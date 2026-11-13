@@ -177,18 +177,45 @@ let interestRegistrationConversionSent = false;
 const reportInterestRegistrationConversion = () => {
   if (interestRegistrationConversionSent || typeof window.gtag !== 'function') return;
 
-  interestRegistrationConversionSent = true;
-  window.gtag('event', 'conversion', {
-    send_to: INTEREST_REGISTRATION_CONVERSION
-  });
+  try {
+    window.gtag('event', 'conversion', {
+      send_to: INTEREST_REGISTRATION_CONVERSION
+    });
+    interestRegistrationConversionSent = true;
+  } catch (error) {
+    console.warn('[interest] Failed to send Google Ads conversion event.', error);
+  }
 };
 
+let interestSubmissionInProgress = false;
+
+function trackSuccessfulInterestRegistration(housingType) {
+  if (typeof window.gtag !== 'function') {
+    console.warn('[interest] GA4 gtag is unavailable; generate_lead was not sent.');
+    return;
+  }
+
+  try {
+    window.gtag('event', 'generate_lead', {
+      method: 'interest_form',
+      housing_type: typeof housingType === 'string' ? housingType : undefined,
+      event_category: 'interest_registration',
+      transport_type: 'beacon'
+    });
+  } catch (error) {
+    console.warn('[interest] Failed to send GA4 generate_lead event.', error);
+  }
+}
 
 document.querySelector('#interest-form')?.addEventListener('submit', async (event) => {
   event.preventDefault();
   const form = event.currentTarget;
   const message = form.querySelector('.form-message');
   const submitButton = form.querySelector('button[type="submit"]');
+
+  if (interestSubmissionInProgress) return;
+  interestSubmissionInProgress = true;
+
   const formData = new FormData(form);
 
 
@@ -213,14 +240,14 @@ document.querySelector('#interest-form')?.addEventListener('submit', async (even
 
     if (!response.ok) throw new Error('Interest registration failed');
 
-
-    if (typeof gtag === 'function') gtag('event', 'generate_lead', { method: 'interest_form', housing_type: formData.get('type') });
+    trackSuccessfulInterestRegistration(formData.get('type'));
     reportInterestRegistrationConversion();
     form.reset();
     message.textContent = '관심등록이 완료되었습니다.';
   } catch (error) {
     message.textContent = '등록 중 문제가 발생했습니다. 잠시 후 다시 시도해 주세요.';
   } finally {
+    interestSubmissionInProgress = false;
     submitButton.disabled = false;
   }
 });
