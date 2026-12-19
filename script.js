@@ -177,13 +177,34 @@ const interestRegistrationConversionIds = new Set();
 const reportInterestRegistrationConversion = (leadId) => {
   if (!leadId || interestRegistrationConversionIds.has(leadId) || typeof window.gtag !== 'function') return;
 
-  interestRegistrationConversionIds.add(leadId);
-  window.gtag('event', 'conversion', {
-    send_to: INTEREST_REGISTRATION_CONVERSION,
-    transaction_id: leadId
-  });
+  try {
+    window.gtag('event', 'conversion', {
+      send_to: INTEREST_REGISTRATION_CONVERSION,
+      transaction_id: leadId
+    });
+    interestRegistrationConversionIds.add(leadId);
+  } catch (error) {
+    console.warn('[interest] Failed to send Google Ads conversion event.', error);
+  }
 };
 
+function trackSuccessfulInterestRegistration(housingType) {
+  if (typeof window.gtag !== 'function') {
+    console.warn('[interest] GA4 gtag is unavailable; generate_lead was not sent.');
+    return;
+  }
+
+  try {
+    window.gtag('event', 'generate_lead', {
+      method: 'interest_form',
+      housing_type: typeof housingType === 'string' ? housingType : undefined,
+      event_category: 'interest_registration',
+      transport_type: 'beacon'
+    });
+  } catch (error) {
+    console.warn('[interest] Failed to send GA4 generate_lead event.', error);
+  }
+}
 
 const interestForm = document.querySelector('#interest-form');
 const phonePattern = /^01[0-9][0-9]{7,8}$/;
@@ -285,8 +306,7 @@ interestForm?.addEventListener('submit', async (event) => {
       throw new Error('Interest registration failed');
     }
 
-
-    if (typeof gtag === 'function') gtag('event', 'generate_lead', { method: 'interest_form', housing_type: selectedType });
+    trackSuccessfulInterestRegistration(selectedType);
     reportInterestRegistrationConversion(leadId);
     form.reset();
     interestSubmissionId = '';
